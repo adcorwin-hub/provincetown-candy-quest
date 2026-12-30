@@ -713,7 +713,7 @@
     cylLo: geoCylinder(0.5, 0.5, 1, 10),
     cone: geoCylinder(0.02, 0.5, 1, 12),
     ring: geoRing(0.58, 0.40, 24),
-    water: geoPlane(440, 440, 96, 96),
+    water: geoPlane(440, 440, 28, 28),
     sky: geoSphere(1.0, 20, 14),
     whale: geoWhale(),
     pedestal: geoPedestal(),
@@ -1728,48 +1728,46 @@
     return 'Pilgrim Monument Hill';
   }
 
-  // Live 2D Provincetown Mini-Map Renderer!
+  // Live 2D Provincetown Mini-Map Renderer (Pre-baked static layer + throttled updates for 60 FPS!)
+  const miniBg = document.createElement('canvas');
+  miniBg.width = miniMap.width; miniBg.height = miniMap.height;
+  const miniBgCtx = miniBg.getContext('2d');
+  let miniBgBuilt = false, miniFrameTick = 0;
+
+  function buildMiniMapBg() {
+    const W = miniBg.width, H = miniBg.height;
+    const mx = wx => ((wx + 66) / 132) * W, mz = wz => H - ((wz + 20) / 88) * H;
+    miniBgCtx.fillStyle = '#123a54'; miniBgCtx.fillRect(0, 0, W, H);
+    miniBgCtx.fillStyle = '#2c4a34'; miniBgCtx.fillRect(0, 0, W, mz(10));
+    miniBgCtx.fillStyle = '#9c8b64'; miniBgCtx.fillRect(mx(9.5), mz(10), mx(50) - mx(9.5), mz(-2) - mz(10));
+    miniBgCtx.fillStyle = '#6c727a'; miniBgCtx.fillRect(mx(-7.8), mz(10), mx(9.2) - mx(-7.8), mz(-19) - mz(10));
+    miniBgCtx.fillStyle = '#8b95a1';
+    miniBgCtx.fillRect(mx(-64), mz(22.6), mx(64) - mx(-64), mz(16.4) - mz(22.6));
+    miniBgCtx.fillRect(mx(-60), mz(46.0), mx(60) - mx(-60), mz(40.0) - mz(46.0));
+    for (const cx of [-39.5, -15.0, 15.0, 39.5]) {
+      miniBgCtx.fillRect(mx(cx - 2.9), mz(40.0), mx(cx + 2.9) - mx(cx - 2.9), mz(22.6) - mz(40.0));
+    }
+    for (const b of mapBuildings) {
+      miniBgCtx.fillStyle = b.col;
+      miniBgCtx.fillRect(mx(b.x), mz(b.z + b.d), Math.max(2, (b.w/132)*W), Math.max(2, (b.d/88)*H));
+    }
+    miniBgBuilt = true;
+  }
+
   function drawMiniMap() {
     if (gameState !== 'playing') return;
+    if ((miniFrameTick++ % 3) !== 0) return;
+    if (!miniBgBuilt) buildMiniMapBg();
     const W = miniMap.width, H = miniMap.height;
-    // Map world X in [-66..+66], Z in [-20..+68] onto miniMap (North = Up = +Z!)
-    const mx = wx => ((wx + 66) / 132) * W;
-    const mz = wz => H - ((wz + 20) / 88) * H;
-
-    // Ocean background
-    miniCtx.fillStyle = '#123a54'; miniCtx.fillRect(0, 0, W, H);
-    // Landmass
-    miniCtx.fillStyle = '#2c4a34'; miniCtx.fillRect(0, 0, W, mz(10));
-    // Sandy beach
-    miniCtx.fillStyle = '#9c8b64'; miniCtx.fillRect(mx(9.5), mz(10), mx(50) - mx(9.5), mz(-2) - mz(10));
-    // MacMillan Pier
-    miniCtx.fillStyle = '#6c727a'; miniCtx.fillRect(mx(-7.8), mz(10), mx(9.2) - mx(-7.8), mz(-19) - mz(10));
-    // Roads (Commercial St, Bradford St, Cross-Streets)
-    miniCtx.fillStyle = '#8b95a1';
-    miniCtx.fillRect(mx(-64), mz(22.6), mx(64) - mx(-64), mz(16.4) - mz(22.6));
-    miniCtx.fillRect(mx(-60), mz(46.0), mx(60) - mx(-60), mz(40.0) - mz(46.0));
-    for (const cx of [-39.5, -15.0, 15.0, 39.5]) {
-      miniCtx.fillRect(mx(cx - 2.9), mz(40.0), mx(cx + 2.9) - mx(cx - 2.9), mz(22.6) - mz(40.0));
-    }
-    // Buildings
-    for (const b of mapBuildings) {
-      miniCtx.fillStyle = b.col;
-      miniCtx.fillRect(mx(b.x), mz(b.z + b.d), Math.max(2, (b.w/132)*W), Math.max(2, (b.d/88)*H));
-    }
-    // Uncollected Candies (bright glowing pink & gold dots!)
+    const mx = wx => ((wx + 66) / 132) * W, mz = wz => H - ((wz + 20) / 88) * H;
+    miniCtx.drawImage(miniBg, 0, 0);
     for (const c of candies) {
       if (c.collected) continue;
       miniCtx.fillStyle = c.type === 'golden' ? '#fde047' : '#f472b6';
-      miniCtx.beginPath();
-      miniCtx.arc(mx(c.x), mz(c.z), c.type === 'golden' ? 2.6 : 1.9, 0, Math.PI*2);
-      miniCtx.fill();
+      miniCtx.beginPath(); miniCtx.arc(mx(c.x), mz(c.z), c.type === 'golden' ? 2.6 : 1.9, 0, Math.PI*2); miniCtx.fill();
     }
-    // Cruising Cars (cyan/red dots)
     miniCtx.fillStyle = '#38bdf8';
-    for (const car of cars) {
-      miniCtx.fillRect(mx(car.x) - 2, mz(car.z) - 2, 4, 4);
-    }
-    // Player Marker + Facing Cone
+    for (const car of cars) miniCtx.fillRect(mx(car.x) - 2, mz(car.z) - 2, 4, 4);
     const px = mx(activeRig.x), py = mz(activeRig.z);
     miniCtx.fillStyle = '#ffffff';
     miniCtx.beginPath(); miniCtx.arc(px, py, 3.6, 0, Math.PI*2); miniCtx.fill();
@@ -1998,17 +1996,17 @@
 
     const mainProg = prog(`#version 300 es
       precision highp float;
-      layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm; layout(location=2) in vec2 aUV;
+      layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm; layout(location=2) in vec2 aUV; layout(location=3) in vec3 aColor;
       uniform mat4 uVP, uModel, uLightVP; uniform mat3 uNormMat; uniform vec2 uUVScale;
-      out vec3 vWP, vN; out vec2 vUV; out vec4 vLS;
+      out vec3 vWP, vN, vCol; out vec2 vUV; out vec4 vLS;
       void main() {
         vec4 wp = uModel * vec4(aPos, 1.0);
-        vWP = wp.xyz; vN = normalize(uNormMat * aNorm); vUV = aUV * uUVScale; vLS = uLightVP * wp;
+        vWP = wp.xyz; vN = normalize(uNormMat * aNorm); vUV = aUV * uUVScale; vCol = aColor; vLS = uLightVP * wp;
         gl_Position = uVP * wp;
       }`,
       `#version 300 es
       precision highp float;
-      in vec3 vWP, vN; in vec2 vUV; in vec4 vLS;
+      in vec3 vWP, vN, vCol; in vec2 vUV; in vec4 vLS;
       uniform vec3 uCamPos, uSunDir, uSunCol, uSkyTop, uSkyHor, uGroundAmb, uColor, uEmissive;
       uniform float uRough, uMetal, uCoat, uBump;
       uniform int uUseTex, uShadows;
@@ -2018,20 +2016,21 @@
         if (uShadows == 0) return 1.0;
         vec3 p = (ls.xyz / ls.w) * 0.5 + 0.5;
         if (p.x<=0.01 || p.x>=0.99 || p.y<=0.01 || p.y>=0.99 || p.z>1.0) return 1.0;
-        float bias = max(0.0026 * (1.0 - max(dot(N, L), 0.0)), 0.0008);
-        vec2 t = 1.0 / vec2(textureSize(uShadowMap, 0));
+        float bias = max(0.0028 * (1.0 - max(dot(N, L), 0.0)), 0.0009);
+        vec2 t = 1.45 / vec2(textureSize(uShadowMap, 0));
+        // Fast 4-tap rotated PCF (6x faster than 5x5 with smooth soft edges!)
         float sh = 0.0;
-        for (int x=-2; x<=2; ++x) for (int y=-2; y<=2; ++y)
-          sh += (p.z - bias > texture(uShadowMap, p.xy + vec2(x,y)*t*1.25).r) ? 0.0 : 1.0;
-        sh /= 25.0;
-        // Smoothly fade shadows out near the outer edge of the shadow frustum so there is never a hard cutoff line
+        sh += (p.z - bias > texture(uShadowMap, p.xy + vec2(-0.7, -0.7)*t).r) ? 0.0 : 0.25;
+        sh += (p.z - bias > texture(uShadowMap, p.xy + vec2( 0.7, -0.7)*t).r) ? 0.0 : 0.25;
+        sh += (p.z - bias > texture(uShadowMap, p.xy + vec2(-0.7,  0.7)*t).r) ? 0.0 : 0.25;
+        sh += (p.z - bias > texture(uShadowMap, p.xy + vec2( 0.7,  0.7)*t).r) ? 0.0 : 0.25;
         float edge = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
         return mix(1.0, sh, smoothstep(0.01, 0.14, edge));
       }
       void main() {
         vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
         vec3 V = normalize(uCamPos - vWP), L = normalize(uSunDir);
-        vec3 albedo = pow(max(uColor, vec3(0.0001)), vec3(2.2));
+        vec3 albedo = pow(max(uColor * vCol, vec3(0.0001)), vec3(2.2));
         if (uUseTex == 1) {
           vec4 ts = texture(uTex, vUV);
           albedo *= pow(max(ts.rgb, vec3(0.0001)), vec3(2.2));
@@ -2043,7 +2042,7 @@
           }
         }
         float NdotL = max(dot(N, L), 0.0);
-        float sh = mix(0.32, 1.0, calcShadow(vLS, N, L));
+        float sh = mix(0.35, 1.0, calcShadow(vLS, N, L));
         vec3 H = normalize(L + V);
         float NdotH = max(dot(N, H), 0.0), NdotV = max(dot(N, V), 0.0);
         float rough = clamp(uRough, 0.06, 0.98), shin = mix(190.0, 4.0, rough*rough);
@@ -2057,7 +2056,6 @@
           vec3 env = mix(uGroundAmb*0.45, mix(uSkyHor, uSkyTop, clamp(R.y,0.0,1.0)), smoothstep(-0.08,0.55,R.y));
           ccEnv = env * (0.035 + 0.76 * pow(1.0 - NdotV, 4.5)) * uCoat;
         }
-        // Neutral soft daylight ambient so shadowed asphalt looks like natural gray shade rather than harsh blue
         vec3 skyTint = mix(vec3(0.46, 0.48, 0.50), mix(uSkyHor, uSkyTop, 0.35), 0.35);
         vec3 ambient = mix(uGroundAmb*0.62, skyTint*0.62, N.y*0.5+0.5) * albedo * (1.0 - uMetal*0.5);
         vec3 direct = (albedo*(1.0 - uMetal*0.75)*NdotL + specCol*specPow + vec3(ccSpec)) * uSunCol * sh;
@@ -2262,12 +2260,68 @@
       const b0=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b0); gl.bufferData(gl.ARRAY_BUFFER,g.pos,gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
       const b1=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b1); gl.bufferData(gl.ARRAY_BUFFER,g.norm,gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0);
       const b2=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b2); gl.bufferData(gl.ARRAY_BUFFER,g.uv,gl.STATIC_DRAW); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0);
+      // Dynamic meshes use constant vertex color (1,1,1) multiplied by uColor
+      gl.disableVertexAttribArray(3);
       const bi=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bi); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,g.idx,gl.STATIC_DRAW);
       gl.bindVertexArray(null);
       gpuMeshes[k] = { vao, count: g.idx.length, indexType: g.idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
     }
 
-    const SHADOW_SIZE = 2048;
+    // STATIC GEOMETRY BATCHER: Merges ~550 static town/pier objects into ~14 main VAOs + 1 shadow VAO!
+    function uploadBatch(P, N, U, C, I, withColor = true) {
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const b0=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b0); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(P),gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+      if (N) { const b1=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b1); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(N),gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0); }
+      if (U) { const b2=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b2); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(U),gl.STATIC_DRAW); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0); }
+      if (withColor && C) { const b3=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b3); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(C),gl.STATIC_DRAW); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3,3,gl.FLOAT,false,0,0); }
+      const use32 = (P.length / 3) > 65535;
+      const bi=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bi); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, use32 ? new Uint32Array(I) : new Uint16Array(I), gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      return { vao, count: I.length, indexType: use32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
+    }
+
+    const staticBatches = [];
+    const shPos = [], shIdx = [];
+    const batchGroups = new Map();
+    for (const it of staticItems) {
+      if (!it.visible) continue;
+      const hasEmis = (it.emissive[0] + it.emissive[1] + it.emissive[2]) > 0.01;
+      const key = `${it.texKey || 'none'}|${Math.round(it.clearcoat*4)}|${Math.round(it.bump*4)}|${it.doubleSided?1:0}|${hasEmis?it.emissive.join(','):'0'}`;
+      let grp = batchGroups.get(key);
+      if (!grp) {
+        grp = { P: [], N: [], U: [], C: [], I: [], texKey: it.texKey, roughness: it.roughness, metallic: it.metallic, clearcoat: it.clearcoat, bump: it.bump, doubleSided: it.doubleSided, emissive: it.emissive };
+        batchGroups.set(key, grp);
+      }
+      const g = geos[it.geoKey], m = it.model, nm = it.normMat;
+      const vBase = grp.P.length / 3, shBase = shPos.length / 3;
+      const vc = g.pos.length / 3;
+      const col = it.color, uvs = it.uvScale;
+      for (let i = 0; i < vc; i++) {
+        const px=g.pos[i*3], py=g.pos[i*3+1], pz=g.pos[i*3+2];
+        const wx = m[0]*px+m[4]*py+m[8]*pz+m[12], wy = m[1]*px+m[5]*py+m[9]*pz+m[13], wz = m[2]*px+m[6]*py+m[10]*pz+m[14];
+        grp.P.push(wx, wy, wz);
+        if (it.castShadow) shPos.push(wx, wy, wz);
+        const nx=g.norm[i*3], ny=g.norm[i*3+1], nz=g.norm[i*3+2];
+        let wnx = nm[0]*nx+nm[3]*ny+nm[6]*nz, wny = nm[1]*nx+nm[4]*ny+nm[7]*nz, wnz = nm[2]*nx+nm[5]*ny+nm[8]*nz;
+        const nl = Math.hypot(wnx, wny, wnz) || 1;
+        grp.N.push(wnx/nl, wny/nl, wnz/nl);
+        grp.U.push(g.uv[i*2]*uvs[0], g.uv[i*2+1]*uvs[1]);
+        grp.C.push(col[0], col[1], col[2]);
+      }
+      for (let j = 0; j < g.idx.length; j++) {
+        grp.I.push(vBase + g.idx[j]);
+        if (it.castShadow) shIdx.push(shBase + g.idx[j]);
+      }
+    }
+    for (const grp of batchGroups.values()) {
+      staticBatches.push({ ...grp, mesh: uploadBatch(grp.P, grp.N, grp.U, grp.C, grp.I, true) });
+    }
+    const staticShadowBatch = uploadBatch(shPos, null, null, null, shIdx, false);
+    const idMat4 = M.create();
+    const idMat3 = new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+    const white3 = [1,1,1], one2 = [1,1];
+
+    const SHADOW_SIZE = 1024;
     let shadowsOk = false;
     const shadowTex = gl.createTexture(), shadowFBO = gl.createFramebuffer();
     const trySh = (ifmt, typ) => {
@@ -2303,25 +2357,45 @@
     const sL = Math.hypot(...sunDir); sunDir[0]/=sL; sunDir[1]/=sL; sunDir[2]/=sL;
     const sunCol = [2.18, 2.06, 1.90], skyTop = [0.16, 0.40, 0.86], skyHor = [0.64, 0.78, 0.94], groundAmb = [0.24, 0.25, 0.27];
 
-    let simTime = 0, lastFrame = performance.now();
+    // Adaptive pixel-ratio scaling (keeps silky 60 FPS on Retina displays & sandboxed iframes!)
+    let simTime = 0, lastFrame = performance.now(), renderScale = Math.min(window.devicePixelRatio || 1, 1.25), slowFrames = 0;
     function resizeGL() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cw = Math.max(300, stage.clientWidth || 800), ch = Math.max(300, stage.clientHeight || 440);
-      const w = Math.floor(cw * dpr), h = Math.floor(ch * dpr);
+      const w = Math.floor(cw * renderScale), h = Math.floor(ch * renderScale);
       if (glCanvas.width !== w || glCanvas.height !== h) { glCanvas.width = w; glCanvas.height = h; }
     }
     resizeGL();
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resizeGL).observe(stage);
 
-    function drawSh(it) {
+    function isDynVisible(it, camX, camZ, fwdX, fwdZ, maxDistSq) {
+      const dx = it.model[12] - camX, dz = it.model[14] - camZ;
+      const d2 = dx*dx + dz*dz;
+      if (d2 > maxDistSq) return false;
+      if (d2 > 36 && (dx*fwdX + dz*fwdZ) < -5.0) return false;
+      return true;
+    }
+
+    function drawShDyn(it, scX, scZ) {
       if (!it.visible || !it.castShadow) return;
+      const dx = it.model[12] - scX, dz = it.model[14] - scZ;
+      if (dx*dx + dz*dz > 1300) return;
       const m = gpuMeshes[it.geoKey];
       gl.uniformMatrix4fv(uSh.uModel, false, it.model);
       gl.bindVertexArray(m.vao);
       gl.drawElements(gl.TRIANGLES, m.count, m.indexType, 0);
     }
-    function drawMain(it) {
-      if (!it.visible) return;
+
+    let boundTex = undefined;
+    function bindTexOpt(texKey) {
+      if (texKey && textures[texKey]) {
+        if (boundTex !== texKey) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, textures[texKey]); boundTex = texKey; }
+        gl.uniform1i(uM.uUseTex, 1);
+      } else {
+        gl.uniform1i(uM.uUseTex, 0);
+      }
+    }
+
+    function drawDynMain(it) {
       if (it.doubleSided) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
       const m = gpuMeshes[it.geoKey];
       gl.uniformMatrix4fv(uM.uModel, false, it.model);
@@ -2333,21 +2407,25 @@
       gl.uniform1f(uM.uMetal, it.metallic);
       gl.uniform1f(uM.uCoat, it.clearcoat);
       gl.uniform1f(uM.uBump, it.bump);
-      if (it.texKey && textures[it.texKey]) {
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, textures[it.texKey]); gl.uniform1i(uM.uUseTex, 1);
-      } else gl.uniform1i(uM.uUseTex, 0);
+      bindTexOpt(it.texKey);
       gl.bindVertexArray(m.vao);
       gl.drawElements(gl.TRIANGLES, m.count, m.indexType, 0);
     }
 
     function frame(now) {
-      const dt = Math.min(0.05, (now - lastFrame) * 0.001);
+      const rawMs = now - lastFrame;
+      const dt = Math.min(0.05, rawMs * 0.001);
       lastFrame = now; simTime += dt;
+
+      // Auto-adapt resolution slightly if running on software GPU so FPS stays responsive!
+      if (rawMs > 34 && renderScale > 0.78) {
+        if (++slowFrames > 18) { renderScale = Math.max(0.75, renderScale - 0.15); slowFrames = 0; }
+      } else if (rawMs < 20) slowFrames = Math.max(0, slowFrames - 1);
+
       resizeGL();
       updateGame(dt, simTime);
 
       const aspect = glCanvas.width / Math.max(1, glCanvas.height);
-      // Higher near plane (0.25) gives much cleaner depth-buffer precision across the whole expanded town!
       M.perspective(projMat, cam.fov * Math.PI / 180, aspect, 0.25, 420);
       M.lookAt(viewMat, cam.pos, cam.target, [0,1,0]);
       M.multiply(vpMat, projMat, viewMat);
@@ -2360,16 +2438,20 @@
       M.lookAt(lView, [scX + sunDir[0]*40, sunDir[1]*40, scZ + sunDir[2]*40], [scX, 0, scZ], [0,1,0]);
       M.multiply(lVP, lProj, lView);
 
+      // PASS 1: SHADOW MAP (1 single static batch draw call + nearby dynamic objects!)
       if (shadowsOk) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
         gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
         gl.useProgram(shadowProg); gl.uniformMatrix4fv(uSh.uLightVP, false, lVP);
-        for (const it of staticItems) drawSh(it);
-        for (const it of dynamicItems) drawSh(it);
+        gl.uniformMatrix4fv(uSh.uModel, false, idMat4);
+        gl.bindVertexArray(staticShadowBatch.vao);
+        gl.drawElements(gl.TRIANGLES, staticShadowBatch.count, staticShadowBatch.indexType, 0);
+        for (const it of dynamicItems) drawShDyn(it, scX, scZ);
       }
 
+      // PASS 2: MAIN SCENE (~14 static batch calls + culled dynamic objects!)
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, glCanvas.width, glCanvas.height);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
@@ -2384,10 +2466,35 @@
       gl.uniform1i(uM.uShadows, shadowsOk ? 1 : 0);
       gl.uniform1i(uM.uTex, 0); gl.uniform1i(uM.uShadowMap, 1);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      boundTex = undefined;
 
-      for (const it of staticItems) drawMain(it);
-      for (const it of dynamicItems) drawMain(it);
+      // Draw all static town batches (identity model + baked vertex colors)
+      gl.uniformMatrix4fv(uM.uModel, false, idMat4);
+      gl.uniformMatrix3fv(uM.uNormMat, false, idMat3);
+      gl.uniform2fv(uM.uUVScale, one2);
+      gl.uniform3fv(uM.uColor, white3);
+      for (const b of staticBatches) {
+        if (b.doubleSided) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
+        gl.uniform3fv(uM.uEmissive, b.emissive);
+        gl.uniform1f(uM.uRough, b.roughness);
+        gl.uniform1f(uM.uMetal, b.metallic);
+        gl.uniform1f(uM.uCoat, b.clearcoat);
+        gl.uniform1f(uM.uBump, b.bump);
+        bindTexOpt(b.texKey);
+        gl.bindVertexArray(b.mesh.vao);
+        gl.drawElements(gl.TRIANGLES, b.mesh.count, b.mesh.indexType, 0);
+      }
 
+      // Draw visible dynamic objects (set default vertex attribute 3 = white)
+      gl.vertexAttrib3f(3, 1.0, 1.0, 1.0);
+      let cfx = cam.target[0] - cam.pos[0], cfz = cam.target[2] - cam.pos[2];
+      const cfl = Math.hypot(cfx, cfz) || 1; cfx /= cfl; cfz /= cfl;
+      for (const it of dynamicItems) {
+        if (!it.visible) continue;
+        if (isDynVisible(it, cam.pos[0], cam.pos[2], cfx, cfz, 8100)) drawDynMain(it);
+      }
+
+      // PASS 3: WATER
       gl.enable(gl.CULL_FACE); gl.useProgram(waterProg);
       gl.uniformMatrix4fv(uW.uVP, false, vpMat); gl.uniformMatrix4fv(uW.uModel, false, waterModel);
       gl.uniform1f(uW.uTime, simTime); gl.uniform3fv(uW.uCamPos, cam.pos);
@@ -2396,6 +2503,7 @@
       gl.bindVertexArray(gpuMeshes.water.vao);
       gl.drawElements(gl.TRIANGLES, gpuMeshes.water.count, gpuMeshes.water.indexType, 0);
 
+      // PASS 4: SKY DOME
       gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.useProgram(skyProg);
       gl.uniformMatrix4fv(uS.uVP, false, vpMat); gl.uniform3fv(uS.uCamPos, cam.pos);
       gl.uniform3fv(uS.uSunDir, sunDir); gl.uniform3fv(uS.uSunCol, sunCol);
@@ -2412,12 +2520,15 @@
   }
 
   // =========================================================================
-  // 9. SOFTWARE 3D CANVAS-2D FALLBACK
+  // 9. SOFTWARE 3D CANVAS-2D FALLBACK (Smooth Pitch-Aligned Horizon + Fast Scratch Buffers)
   // =========================================================================
   function startCanvas2DFallback() {
     glCanvas.classList.add('hidden'); fbCanvas.classList.remove('hidden');
     const ctx = fbCanvas.getContext('2d');
-    const sd = [-0.74, 0.46, 0.48];
+    const sd = [-0.66, 0.64, 0.39];
+    const MAX_V = 2048;
+    const sx = new Float32Array(MAX_V), sy = new Float32Array(MAX_V), sw = new Float32Array(MAX_V);
+    const wx = new Float32Array(MAX_V), wy = new Float32Array(MAX_V), wz = new Float32Array(MAX_V);
     let simTime = 0, lastFrame = performance.now();
     function resizeFB() {
       const cw = Math.max(300, stage.clientWidth || 800), ch = Math.max(300, stage.clientHeight || 440);
@@ -2431,22 +2542,28 @@
       lastFrame = now; simTime += dt;
       resizeFB(); updateGame(dt, simTime);
       const W = fbCanvas.width, H = fbCanvas.height;
-      M.perspective(projMat, cam.fov * Math.PI / 180, W / Math.max(1, H), 0.25, 220);
+      M.perspective(projMat, cam.fov * Math.PI / 180, W / Math.max(1, H), 0.25, 180);
       M.lookAt(viewMat, cam.pos, cam.target, [0,1,0]);
       M.multiply(vpMat, projMat, viewMat);
       updatePhotoHotspots(W, H);
 
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#5089c8'); g.addColorStop(0.5, '#c2d9ee'); g.addColorStop(0.52, '#1a4a66'); g.addColorStop(1, '#0f2b3d');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      // Smooth horizon aligned to actual camera pitch (no hard blue/white cut across the road!)
+      const dy = cam.target[1] - cam.pos[1], dh = Math.hypot(cam.target[0]-cam.pos[0], cam.target[2]-cam.pos[2]) || 1;
+      const horizonY = Math.max(0, Math.min(H, H * (0.5 - (dy / dh) * 0.9)));
+      const g = ctx.createLinearGradient(0, 0, 0, Math.max(1, horizonY));
+      g.addColorStop(0, '#5089c8'); g.addColorStop(1, '#c8dff0');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, horizonY + 2);
+      ctx.fillStyle = '#4e565e'; ctx.fillRect(0, horizonY, W, H - horizonY);
 
       const tris = [];
       for (const list of [staticItems, dynamicItems]) {
         for (const it of list) {
           if (!it.visible) continue;
-          const geo = geos[it.geoKey], m = it.model, pos = geo.pos, idx = geo.idx, vc = pos.length / 3;
-          const sx = new Float32Array(vc), sy = new Float32Array(vc), sw = new Float32Array(vc);
-          const wx = new Float32Array(vc), wy = new Float32Array(vc), wz = new Float32Array(vc);
+          const m = it.model;
+          const dx = m[12] - cam.pos[0], dz = m[14] - cam.pos[2];
+          if (dx*dx + dz*dz > 5600) continue;
+          const geo = geos[it.geoKey], pos = geo.pos, idx = geo.idx, vc = pos.length / 3;
+          if (vc > MAX_V) continue;
           for (let i = 0; i < vc; i++) {
             const px = pos[i*3], py = pos[i*3+1], pz = pos[i*3+2];
             const X = m[0]*px+m[4]*py+m[8]*pz+m[12], Y = m[1]*px+m[5]*py+m[9]*pz+m[13], Z = m[2]*px+m[6]*py+m[10]*pz+m[14];
@@ -2462,7 +2579,7 @@
             if (!it.doubleSided && (sx[b]-sx[a])*(sy[c]-sy[a]) - (sy[b]-sy[a])*(sx[c]-sx[a]) >= 0) continue;
             const ax=wx[b]-wx[a], ay=wy[b]-wy[a], az=wz[b]-wz[a], bx=wx[c]-wx[a], by=wy[c]-wy[a], bz=wz[c]-wz[a];
             let nx=ay*bz-az*by, ny=az*bx-ax*bz, nz=ax*by-ay*bx, nl=Math.hypot(nx,ny,nz)||1;
-            const sh = 0.36 + 0.64 * Math.max(0, (nx*sd[0]+ny*sd[1]+nz*sd[2])/nl);
+            const sh = 0.40 + 0.60 * Math.max(0, (nx*sd[0]+ny*sd[1]+nz*sd[2])/nl);
             tris.push({ x0:sx[a], y0:sy[a], x1:sx[b], y1:sy[b], x2:sx[c], y2:sy[c], d:(sw[a]+sw[b]+sw[c])*0.333,
               f:`rgb(${Math.min(255,Math.round(bc[0]*sh*255))},${Math.min(255,Math.round(bc[1]*sh*255))},${Math.min(255,Math.round(bc[2]*sh*255))})` });
           }
